@@ -19,14 +19,30 @@ const interId = 'ca-app-pub-3940256099942544/1033173712'; // تجريبي
 final notes = FlutterLocalNotificationsPlugin();
 late SharedPreferences prefs;
 
+final adsReady = ValueNotifier<bool>(false);
+
+Future<void> startAds() async {
+  if (!adsReady.value && await ConsentInformation.instance.canRequestAds()) {
+    await MobileAds.instance.initialize();
+    adsReady.value = true;
+  }
+}
+
+void gatherConsent() {
+  ConsentInformation.instance.requestConsentInfoUpdate(
+      ConsentRequestParameters(),
+      () => ConsentForm.loadAndShowConsentFormIfRequired((_) => startAds()),
+      (_) => startAds());
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   prefs = await SharedPreferences.getInstance();
   await notes.initialize(const InitializationSettings(
       android: AndroidInitializationSettings('@mipmap/ic_launcher')));
-  MobileAds.instance.initialize();
   if (prefs.getBool('remind') ?? false) await schedule();
   runApp(const App());
+  gatherConsent();
 }
 
 final lang = ValueNotifier<String>(prefs.getString('lang') ?? '');
@@ -265,6 +281,9 @@ class About extends StatelessWidget {
               'Your answers and pain log are stored on your phone and are not uploaded to our server. The report is shared only when you choose. Google AdMob may collect the advertising ID, device and usage data under Google policy. The PDF report downloads a font from Google Fonts. Deleting the app or its data removes the log, unless Android backup is on.')),
           const SizedBox(height: 12),
           Text(warning),
+          TextButton(
+              onPressed: () => ConsentForm.showPrivacyOptionsForm((_) {}),
+              child: Text(tr('إعدادات خصوصية الإعلانات', 'Ad privacy settings'))),
         ]),
       );
 }
@@ -302,6 +321,7 @@ class _HomeState extends State<Home> {
   @override
   void initState() {
     super.initState();
+    adsReady.addListener(loadReward);
     loadReward();
     if (prefs.getString('area') == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => open(const Intake()));
@@ -313,7 +333,9 @@ class _HomeState extends State<Home> {
     if (mounted) setState(() {});
   }
 
-  void loadReward() => RewardedAd.load(
+  void loadReward() {
+    if (!adsReady.value) return;
+    RewardedAd.load(
       adUnitId: rewardId,
       request: const AdRequest(),
       rewardedAdLoadCallback: RewardedAdLoadCallback(
@@ -325,6 +347,7 @@ class _HomeState extends State<Home> {
             }
           },
           onAdFailedToLoad: (_) {}));
+  }
 
   void openExtra() {
     if (prefs.getString('unlock') == today()) {
@@ -351,6 +374,7 @@ class _HomeState extends State<Home> {
 
   @override
   void dispose() {
+    adsReady.removeListener(loadReward);
     reward?.dispose();
     super.dispose();
   }
@@ -473,7 +497,7 @@ class _PlayerState extends State<Player> {
   @override
   void initState() {
     super.initState();
-    InterstitialAd.load(
+    if (adsReady.value) InterstitialAd.load(
         adUnitId: interId,
         request: const AdRequest(),
         adLoadCallback: InterstitialAdLoadCallback(
@@ -677,12 +701,18 @@ class Banner320 extends StatefulWidget {
 }
 
 class _BannerState extends State<Banner320> {
-  late final BannerAd ad;
+  BannerAd? ad;
   bool loaded = false;
 
   @override
   void initState() {
     super.initState();
+    adsReady.addListener(load);
+    load();
+  }
+
+  void load() {
+    if (!adsReady.value || ad != null) return;
     ad = BannerAd(
       adUnitId: bannerId,
       size: AdSize.banner,
@@ -698,12 +728,13 @@ class _BannerState extends State<Banner320> {
 
   @override
   void dispose() {
-    ad.dispose();
+    adsReady.removeListener(load);
+    ad?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => loaded
-      ? SafeArea(child: SizedBox(height: 50, child: AdWidget(ad: ad)))
+      ? SafeArea(child: SizedBox(height: 50, child: AdWidget(ad: ad!)))
       : const SizedBox.shrink();
 }
