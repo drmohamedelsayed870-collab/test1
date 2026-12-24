@@ -15,7 +15,7 @@ jobs:
           cp main.dart move_easy/lib/main.dart
           rm -rf move_easy/test
           cd move_easy
-          flutter pub add google_mobile_ads:^6.0.0 shared_preferences flutter_local_notifications:^19.0.0
+          flutter pub add google_mobile_ads:^6.0.0 shared_preferences audioplayers:^6.0.0 timezone pdf printing flutter_local_notifications:^19.0.0
           flutter pub add flutter_localizations --sdk=flutter
       - name: Configure Android
         working-directory: move_easy/android/app
@@ -26,6 +26,7 @@ jobs:
           dependencies { coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4") }
           GRADLE
           python3 - <<'PY'
+          import os
           p = 'src/main/AndroidManifest.xml'
           s = open(p, encoding='utf-8').read()
           perms = ('<uses-permission android:name="android.permission.INTERNET"/>'
@@ -39,6 +40,9 @@ jobs:
                    '<intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter></receiver>')
           s = s.replace('</application>', extra + '</application>')
           s = s.replace('android:label="move_easy"', 'android:label="اتحرك براحة"')
+          os.makedirs('src/main/res/drawable', exist_ok=True)
+          open('src/main/res/drawable/app_icon.xml','w').write('<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48"><path android:fillColor="#00897B" android:pathData="M0,0h48v48h-48z"/><path android:fillColor="#FFFFFF" android:pathData="M20,9h8v11h11v8h-11v11h-8v-11h-11v-8h11z"/></vector>')
+          s = s.replace('@mipmap/ic_launcher', '@drawable/app_icon')
           open(p, 'w', encoding='utf-8').write(s)
           PY
       - name: Build
