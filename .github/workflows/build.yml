@@ -1,0 +1,50 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable, flutter-version: '3.35.x'}
+      - name: Create project
+        run: |
+          flutter create --platforms=android --org com.moveeasy move_easy
+          cp main.dart move_easy/lib/main.dart
+          rm -rf move_easy/test
+          cd move_easy
+          flutter pub add google_mobile_ads:^6.0.0 shared_preferences flutter_local_notifications:^19.0.0
+          flutter pub add flutter_localizations --sdk=flutter
+      - name: Configure Android
+        working-directory: move_easy/android/app
+        run: |
+          cat >> build.gradle.kts <<'GRADLE'
+
+          android { compileOptions { isCoreLibraryDesugaringEnabled = true } }
+          dependencies { coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4") }
+          GRADLE
+          python3 - <<'PY'
+          p = 'src/main/AndroidManifest.xml'
+          s = open(p, encoding='utf-8').read()
+          perms = ('<uses-permission android:name="android.permission.INTERNET"/>'
+                   '<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>')
+          s = s.replace('<application', perms + '<application', 1)
+          pre = 'com.dexterous.flutterlocalnotifications.'
+          extra = ('<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" '
+                   'android:value="ca-app-pub-3940256099942544~3347511713"/>'
+                   f'<receiver android:exported="false" android:name="{pre}ScheduledNotificationReceiver"/>'
+                   f'<receiver android:exported="false" android:name="{pre}ScheduledNotificationBootReceiver">'
+                   '<intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter></receiver>')
+          s = s.replace('</application>', extra + '</application>')
+          s = s.replace('android:label="move_easy"', 'android:label="اتحرك براحة"')
+          open(p, 'w', encoding='utf-8').write(s)
+          PY
+      - name: Build
+        working-directory: move_easy
+        run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-apk
+          path: move_easy/build/app/outputs/flutter-apk/app-release.apk
